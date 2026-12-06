@@ -9,12 +9,10 @@ from statistics import median
 import sys
 from tempfile import TemporaryFile
 from time import perf_counter
-from uuid import uuid4
 
 import psycopg2
-from psycopg2 import sql
 
-from benchmark_support import EXPLAIN, connect_database, load_sql
+from benchmark_support import EXPLAIN, connect_database, load_sql, temporary_database
 
 
 COLUMNS = "datetime, epoch, mote_id, temperature, humidity, light, voltage"
@@ -140,16 +138,12 @@ def run_experiment(source, target, period, next_hour, runs):
 
 
 def run_in_temporary_database(period, next_hour, runs):
-    name = f"iot_aggregate_bench_{uuid4().hex[:12]}"
-    with closing(connect_database()) as source, source.cursor() as admin:
+    with closing(connect_database()) as source:
         source.set_session(isolation_level="REPEATABLE READ", autocommit=True)
-        admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(name)))
-        try:
+        with temporary_database(source, "iot_aggregate_bench") as name:
             with closing(connect_database(dbname=name)) as target, source:
                 target.autocommit = True
                 return run_experiment(source, target, period, next_hour, runs)
-        finally:
-            admin.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(name)))
 
 
 def main():

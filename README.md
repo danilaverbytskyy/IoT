@@ -3,6 +3,16 @@
 docker compose exec -u 0 superset bash -lc "chown -R superset:superset /app/superset_home"
 docker compose exec -u 0 superset bash -lc "python -m pip install --no-cache-dir --upgrade --target=/app/.venv/lib/python3.10/site-packages psycopg2-binary"
 
+## Подготовка окружения
+
+Для демонстрации нужны Python 3.12 и Docker Compose. Из корня репозитория установите зависимости в виртуальное окружение:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
 ## Импорт измерений
 
 Из корня репозитория запустите TimescaleDB и примените схему:
@@ -85,3 +95,22 @@ python scripts/benchmark_aggregates.py --output-dir /tmp/iot-aggregate-benchmark
 Скрипт копирует измерения за выбранный период во временную БД, поэтому для эксперимента нужны права на создание БД и расширения TimescaleDB. После первого обновления он проверяет совпадение обеих выборок и выполняет один прогревочный и десять измеряемых запусков каждого запроса. Затем загружает реальные измерения за следующий час и отдельно измеряет время обновления этого часа. Для `AVG` используются абсолютный и относительный допуски `1e-9`. Остальные результаты сравниваются точно.
 
 В `summary.csv` сохраняется серверное время выполнения запросов, в `refresh.csv` — время вызовов обновления вместе с ожиданием ответа клиента. Оба файла используют миллисекунды. Параметры и планы сохраняются в `metadata.json` и `plans.json`. Для другого периода используйте `--start-at` и `--end-at`. В исходной БД должны быть данные за выбранный период и следующий час.
+
+## Демонстрация MVP
+
+На чистой базе примените схему и импортируйте `data/data.txt` по инструкциям выше. Создайте и обновите Continuous Aggregate за неделю из примера. Затем запустите оба эксперимента и построение графиков:
+
+```bash
+result_dir=$(mktemp -d)
+python scripts/benchmark_indexes.py --output-dir "$result_dir/indexes"
+python scripts/benchmark_aggregates.py --output-dir "$result_dir/aggregates"
+python scripts/plot_results.py \
+  --index-results "$result_dir/indexes" \
+  --aggregate-results "$result_dir/aggregates" \
+  --output-dir "$result_dir/figures"
+printf 'Результаты: %s\n' "$result_dir"
+```
+
+Для приложенного датасета полный импорт должен загрузить 1 819 432 измерения. По умолчанию график температуры показывает датчик № 48 за ту же неделю. В каталоге `figures` будут CSV с почасовыми температурами и три PNG с температурой, сравнением индексов и сравнением агрегации.
+
+После запуска TimescaleDB выполните `python -m pytest -q`. Интеграционные тесты создают отдельные БД с небольшими наборами. Им нужны те же права, что и скрипту сравнения агрегаций. Исходный файл измерений для тестов не требуется.
