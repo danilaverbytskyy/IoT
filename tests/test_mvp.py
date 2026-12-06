@@ -2,9 +2,11 @@ from contextlib import closing
 from datetime import datetime
 import subprocess
 import sys
+from tempfile import TemporaryFile
 
 import pytest
 
+from scripts import extract_data
 from scripts.benchmark_support import DB_DIR, connect_database, load_sql, temporary_database
 from scripts.extract_data import prepare_measurements, read_measurements
 
@@ -41,6 +43,7 @@ def test_rejects_malformed_and_invalid_measurements(tmp_path):
 def test_import_preserves_distinct_times_and_skips_repeats(database, monkeypatch, tmp_path):
     name, cursor = database
     monkeypatch.setenv("PGDATABASE", name)
+    monkeypatch.setenv("PYTHONIOENCODING", "utf-8")
     path = tmp_path / "data.txt"
     path.write_text(
         "2004-03-01 10:00:00.001 7 1 11 45 100 2.8\n"
@@ -58,6 +61,29 @@ def test_import_preserves_distinct_times_and_skips_repeats(database, monkeypatch
     assert "Загружено: 0" in repeat
     cursor.execute("SELECT epoch, temperature FROM public.sensors_data ORDER BY datetime")
     assert cursor.fetchall() == [(7, 11.0), (7, 13.0)]
+
+
+def test_import_with_windows_newline_defaults(database, monkeypatch, tmp_path):
+    name, cursor = database
+    path = tmp_path / "data.txt"
+    path.write_bytes(
+        b"2004-03-01 10:00:00.001 7 1 11 45 100 2.8\r\n"
+        b"2004-03-01 10:00:01.001 7 1 13 45 100 2.8\r\n"
+    )
+    raw, _, _ = read_measurements(path)
+    data = prepare_measurements(raw)
+
+    def windows_temporary_file(**options):
+        options.setdefault("newline", "\r\n")
+        return TemporaryFile(**options)
+
+    monkeypatch.setenv("PGDATABASE", name)
+    monkeypatch.setattr("pandas.io.formats.csvs.os.linesep", "\r\n")
+    monkeypatch.setattr(extract_data, "TemporaryFile", windows_temporary_file)
+
+    assert extract_data.insert_measurements(data) == 2
+    cursor.execute("SELECT temperature FROM public.sensors_data ORDER BY datetime")
+    assert cursor.fetchall() == [(11.0,), (13.0,)]
 
 
 def test_hourly_counts_match_after_refresh(database):

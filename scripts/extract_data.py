@@ -77,8 +77,8 @@ def insert_measurements(data: pd.DataFrame) -> int:
     if data.empty:
         return 0
 
-    with TemporaryFile(mode="w+t", encoding="utf-8") as csv_file:
-        data.to_csv(csv_file, index=False, header=False)
+    with TemporaryFile(mode="w+t", encoding="utf-8", newline="") as csv_file:
+        data.to_csv(csv_file, index=False, header=False, lineterminator="\n")
         csv_file.seek(0)
 
         columns = ", ".join(DB_COLUMNS)
