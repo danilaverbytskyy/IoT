@@ -10,3 +10,4 @@ WHERE datetime >= :'start_at'::timestamp
   AND datetime < :'end_at'::timestamp
 GROUP BY bucket_start, mote_id
 ORDER BY bucket_start, mote_id;
+-- '2004-03-01 00:00:00' '2004-03-08 00:00:00' 8462 группы по часу и датчику
